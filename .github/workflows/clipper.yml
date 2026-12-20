@@ -1,0 +1,61 @@
+name: Telegram Video Clipper
+
+on:
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: "Link video sumber"
+        required: true
+        type: string
+      chat_id:
+        description: "Telegram chat_id penerima hasil"
+        required: true
+        type: string
+      episode:
+        description: "Nomor episode (opsional, kosongkan untuk auto-deteksi)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  clip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install ffmpeg & library
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y ffmpeg
+          pip install -q -U yt-dlp google-genai requests
+
+      - name: Download, potong 5 menit, generate metadata & kirim
+        env:
+          VIDEO_URL: ${{ inputs.video_url }}
+          CHAT_ID: ${{ inputs.chat_id }}
+          EPISODE: ${{ inputs.episode }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+          YT_COOKIES_TXT: ${{ secrets.YT_COOKIES_TXT }}
+        run: python clipper.py
+
+      - name: Simpan semua klip & captions.txt ke Artifacts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: clipper-results-${{ github.run_id }}
+          path: work/clips/
+          retention-days: 7
+          if-no-files-found: ignore
